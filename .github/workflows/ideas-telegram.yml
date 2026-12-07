@@ -1,0 +1,42 @@
+name: Ideas to Telegram
+
+# Sends every new or changed file in ideas/ to the owner's Telegram bot.
+# Secrets: TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID (the owner's chat with the bot).
+on:
+  push:
+    branches: [main]
+    paths: ["ideas/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Send new ideas
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
+            echo "::warning::Add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID to the repository secrets"; exit 0
+          fi
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+            files=$(git diff --name-only --diff-filter=AM "$BEFORE" HEAD -- ideas/)
+          else
+            files=$(ls -t ideas/*.md 2>/dev/null | head -1)
+          fi
+          for f in $files; do
+            [ -f "$f" ] || continue
+            text=$(head -c 3900 "$f")
+            curl -sS --fail-with-body -o /dev/null "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}" \
+              && echo "sent: $f"
+          done
