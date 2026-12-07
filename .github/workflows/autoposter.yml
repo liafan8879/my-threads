@@ -1,0 +1,84 @@
+name: Autoposter
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: write
+
+# One run at a time: a long video upload must not overlap the next cron run (double posting).
+concurrency:
+  group: autoposter
+  cancel-in-progress: false
+
+# Times in posts/ are Moscow time.
+env:
+  TZ: Europe/Moscow
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the storage folder
+        id: storage
+        shell: bash
+        run: |
+          # The upstream Autoposter repository has no autoposter.yaml: do nothing there.
+          if [ -f autoposter.yaml ]; then echo ready=yes >> "$GITHUB_OUTPUT";
+          else echo "::notice::No autoposter.yaml in the repository root; copy template/ here to start"; fi
+      - uses: actions/setup-python@v5
+        if: steps.storage.outputs.ready == 'yes'
+        with:
+          python-version: "3.10"
+      - name: Install
+        if: steps.storage.outputs.ready == 'yes'
+        run: python -m pip install .
+      - name: Load network keys
+        if: steps.storage.outputs.ready == 'yes'
+        shell: bash
+        env:
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+          THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+        run: |
+          mkdir -p .autoposter/keys
+          umask 077
+          printf '%s' "$THREADS_TOKEN" > .autoposter/keys/threads-token
+          printf '%s' "$THREADS_APP_SECRET" > .autoposter/keys/threads-app-secret
+      - name: Publish approved queue
+        if: steps.storage.outputs.ready == 'yes'
+        run: autoposter post run --json
+      - name: Meta token policy
+        if: steps.storage.outputs.ready == 'yes'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.AUTOPOSTER_SECRETS_TOKEN }}
+        run: |
+          auto=$(sed -n 's/^actions_auto_refresh_tokens:[[:space:]]*//p' autoposter.yaml | tr '[:upper:]' '[:lower:]')
+          token_days() {
+            printf '%s' "$1" | sed -nE 's/.*expires in (-?[0-9]+) days.*/\1/p' | head -1
+          }
+          threads_status=$(autoposter threads check 2>&1 || true)
+          echo "$threads_status"
+          threads_days=$(token_days "$threads_status")
+          if [ "$auto" = yes ] || [ "$auto" = true ]; then
+            if [ -n "$threads_days" ] && [ "$threads_days" -le 10 ]; then
+              test -n "$GH_TOKEN" || { echo "::error::AUTOPOSTER_SECRETS_TOKEN is required to refresh Threads"; exit 2; }
+              autoposter threads refresh
+              gh secret set THREADS_TOKEN < .autoposter/keys/threads-token
+            fi
+          else
+            if [ -n "$threads_days" ] && [ "$threads_days" -le 10 ]; then
+              echo "::warning::Threads token expires in $threads_days days; refresh it manually"
+            fi
+          fi
+      - name: Persist journal and refreshed tokens
+        if: steps.storage.outputs.ready == 'yes'
+        shell: bash
+        run: |
+          git add -- posts
+          if [ -f .autoposter/state/posts.json ]; then git add -f .autoposter/state/posts.json; fi
+          git diff --cached --quiet || git -c "user.name=github-actions[bot]" -c "user.email=41898282+github-actions[bot]@users.noreply.github.com" commit -m "Record published posts"
+          git push

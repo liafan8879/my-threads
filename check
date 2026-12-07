@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+
+python3 -m compileall -q "$ROOT/autoposter"
+bash -n "$ROOT/schedulers/macos/install.sh"
+grep -Fq 'if [ -n "$threads_days" ] && [ "$threads_days" -le 10 ]; then' "$ROOT/.github/workflows/autoposter.yml"
+! grep -Eq 'VK_TOKEN|TELEGRAM_POST_TOKEN|INSTAGRAM_TOKEN|autoposter social' "$ROOT/.github/workflows/autoposter.yml"
+python3 "$ROOT/autoposter/publish/threads_check.py"
+python3 "$ROOT/autoposter/publish/social_check.py"
+python3 "$ROOT/tests/cli_check.py"
+python3 "$ROOT/tests/feedback_check.py"
+python3 "$ROOT/tests/authorize_check.py"
+# Vaults whose people names must never ship: one path per line, kept outside the repository.
+NAME_VAULTS="${AUTOPOSTER_NAME_VAULTS:-$HOME/.config/autoposter/name-vaults}"
+if [ -z "${AUTOPOSTER_NAMES:-}" ] && [ -f "$NAME_VAULTS" ]; then
+  AUTOPOSTER_NAMES="$(grep -v '^#' "$NAME_VAULTS" | paste -sd: -)"
+fi
+AUTOPOSTER_NAMES="${AUTOPOSTER_NAMES:-}" python3 "$ROOT/tests/check_private.py"
+
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/autoposter-check.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+cp -R "$ROOT/template/." "$TMP/"
+sed -i.bak 's/approved: no/approved: yes/' "$TMP/posts/example.md"
+rm -f "$TMP/posts/example.md.bak"
+(
+  cd "$TMP"
+  "$ROOT/bin/autoposter" post run --dry-run --json
+)
+echo "Autoposter check passed"

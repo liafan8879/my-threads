@@ -1,0 +1,28 @@
+# Languages for model-written content. Any language is valid; use [en, es] for several. CLI output is English.
+content_language: en
+
+# Paths are relative to this storage folder.
+posts: posts
+hypotheses: hypotheses
+threads_viral: statistics/threads/viral
+state: .autoposter/state
+keys_dir: .autoposter/keys
+
+# Nothing is sent until this is changed to yes.
+post_send: no
+approval_mode: explicit
+post_late_hours: 12
+minimum_post_interval_minutes: 30
+
+# Dangerous options. Keep all of them off unless the owner accepts the warning.
+allow_unapproved: no
+allow_high_frequency: no
+allow_link_every_post: no
+actions_auto_refresh_tokens: no
+
+# Network-specific public settings; secrets go to .autoposter/keys or Actions secrets.
+threads_app_id: ""
+threads_redirect_uri: https://localhost/
+post_media_dir: media
+post_media_url: ""
+post_media_deny: []
