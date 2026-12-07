@@ -9,7 +9,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+# Shares the group with publishing and the inbox so pushes never collide.
+concurrency:
+  group: autoposter
+  cancel-in-progress: false
 
 jobs:
   send:
@@ -35,3 +40,11 @@ jobs:
           fi
           # One Telegram message per block; blocks are separated by a line containing only @@@.
           if [ -n "$files" ]; then python3 -I scripts/telegram_send.py $files; else echo "nothing to send"; fi
+      - name: Remember which message holds which thread
+        shell: bash
+        run: |
+          [ -d sent ] || exit 0
+          git add sent
+          git diff --cached --quiet && exit 0
+          git -c "user.name=github-actions[bot]" -c "user.email=41898282+github-actions[bot]@users.noreply.github.com" commit -m "Telegram: sent message ids"
+          git pull --rebase && git push
