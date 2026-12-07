@@ -1,7 +1,7 @@
 name: Ideas to Telegram
 
 # Sends every new or changed file in ideas/ to the owner's Telegram bot.
-# Secrets: TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID (the owner's chat with the bot).
+# Secret: TELEGRAM_BOT_TOKEN (from @BotFather). Chat: the owner's personal Telegram ID 9026988874 (override with TELEGRAM_CHAT_ID).
 on:
   push:
     branches: [main]
@@ -22,7 +22,7 @@ jobs:
         shell: bash
         env:
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID || '9026988874' }}
           BEFORE: ${{ github.event.before }}
         run: |
           if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
