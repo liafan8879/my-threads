@@ -33,10 +33,5 @@ jobs:
           else
             files=$(ls -t ideas/*.md 2>/dev/null | head -1)
           fi
-          for f in $files; do
-            [ -f "$f" ] || continue
-            text=$(head -c 3900 "$f")
-            curl -sS --fail-with-body -o /dev/null "https://api.telegram.org/bot${TOKEN}/sendMessage" \
-              --data-urlencode "chat_id=${CHAT}" --data-urlencode "text=${text}" \
-              && echo "sent: $f"
-          done
+          # One Telegram message per block; blocks are separated by a line containing only @@@.
+          if [ -n "$files" ]; then python3 -I scripts/telegram_send.py $files; else echo "nothing to send"; fi
