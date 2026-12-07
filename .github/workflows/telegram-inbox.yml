@@ -1,0 +1,36 @@
+name: Telegram inbox
+
+# Picks up the owner's edited threads sent to the bot, saves them to inbox/ and replies «Принято ✅».
+# Runs hourly from 09:07 to 23:07 Moscow time (cron is UTC).
+on:
+  schedule:
+    - cron: "7 6-20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Shares the group with publishing so two runs never push at the same time.
+concurrency:
+  group: autoposter
+  cancel-in-progress: false
+
+jobs:
+  inbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect messages
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID || '753962178' }}
+        run: |
+          test -n "$TOKEN" || { echo "::warning::TELEGRAM_BOT_TOKEN is missing"; exit 0; }
+          python3 -I scripts/telegram_inbox.py
+      - name: Save to the repository
+        shell: bash
+        run: |
+          git add inbox
+          git diff --cached --quiet && exit 0
+          git -c "user.name=github-actions[bot]" -c "user.email=41898282+github-actions[bot]@users.noreply.github.com" commit -m "Telegram inbox: edited threads"
+          git pull --rebase && git push
