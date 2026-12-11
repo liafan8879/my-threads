@@ -14,12 +14,24 @@ TOKEN = os.environ["TOKEN"]
 CHAT = os.environ["CHAT"]
 
 
-def send(text):
+def send_once(text):
     data = urllib.parse.urlencode(
         {"chat_id": CHAT, "text": text[:4000], "disable_web_page_preview": "true"}
     ).encode()
     with urllib.request.urlopen(f"https://api.telegram.org/bot{TOKEN}/sendMessage", data=data, timeout=30) as r:
         return json.load(r)["result"]["message_id"]
+
+
+def send(text):
+    # Telegram sometimes resets the connection; try three times before giving up.
+    for attempt in range(3):
+        try:
+            return send_once(text)
+        except OSError as e:
+            if attempt == 2:
+                raise
+            print(f"retry after error: {e}")
+            time.sleep(5 * (attempt + 1))
 
 
 def main(paths):
@@ -29,10 +41,12 @@ def main(paths):
         with open(path, encoding="utf-8") as f:
             parts = [p.strip() for p in f.read().split("\n@@@\n")]
         count = 0
-        for part in parts:
-            if part and part != "@@@":
+        skip = int(os.environ.get("SKIP") or 0)  # resend a digest without the first N messages
+        for part in [p for p in parts if p and p != "@@@"][skip:]:
+            if part:
                 send(part)
                 count += 1
+                print(f"sent {skip + count}", flush=True)
                 time.sleep(1.2)  # Telegram allows about one message per second in a chat
         print(f"{path}: {count} message(s)")
 

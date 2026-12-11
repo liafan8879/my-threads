@@ -7,6 +7,14 @@ on:
     branches: [main]
     paths: ["radar/**"]
   workflow_dispatch:
+    inputs:
+      file:
+        description: "Digest to (re)send, e.g. radar/2026-12-11.md"
+        required: false
+      skip:
+        description: "Skip the first N messages (already delivered)"
+        required: false
+        default: "0"
 
 permissions:
   contents: read
@@ -24,11 +32,15 @@ jobs:
           TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT: ${{ secrets.TELEGRAM_CHAT_ID || '753962178' }}
           BEFORE: ${{ github.event.before }}
+          FILE: ${{ inputs.file }}
+          SKIP: ${{ inputs.skip }}
         run: |
           if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
             echo "::warning::Add TELEGRAM_BOT_TOKEN to the repository secrets"; exit 0
           fi
-          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+          if [ -n "$FILE" ]; then
+            files="$FILE"
+          elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
             files=$(git diff --name-only --diff-filter=AM "$BEFORE" HEAD -- radar/)
           else
             files=$(ls -t radar/*.md 2>/dev/null | grep -vi readme | head -1)
