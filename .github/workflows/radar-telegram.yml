@@ -1,0 +1,36 @@
+name: Radar to Telegram
+
+# Sends every new or changed file in radar/ (Threads search digests) to the owner's Telegram bot.
+# Uses the same TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID as ideas-telegram.yml, records nothing in sent/.
+on:
+  push:
+    branches: [main]
+    paths: ["radar/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Send new radar digests
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID || '753962178' }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$CHAT" ]; then
+            echo "::warning::Add TELEGRAM_BOT_TOKEN to the repository secrets"; exit 0
+          fi
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+            files=$(git diff --name-only --diff-filter=AM "$BEFORE" HEAD -- radar/)
+          else
+            files=$(ls -t radar/*.md 2>/dev/null | grep -vi readme | head -1)
+          fi
+          if [ -n "$files" ]; then python3 -I scripts/radar_send.py $files; else echo "nothing to send"; fi
